@@ -856,35 +856,6 @@ class TrafficSimEngine:
         safe_gap = 5.0
         return min_front_gap > safe_gap and min_back_gap > safe_gap
 
-    # ── MOBIL 变道（暂时禁用，依赖已删除的 IDM）────────────
-    # def _lc_eval(self, v, others, vdes, ll):
-    #     if v.lc_cooldown > 0 or v.lc_timer > 0: return
-    #     if v.progress > 0.82 or (1.0-v.progress)*ll < 20.0: return
-    #     t_sim = self.time_ms / 1000.0
-    #     if t_sim - self._lc_eval_t.get(v.ID, -999) < LC_INTV: return
-    #     self._lc_eval_t[v.ID] = t_sim
-    #
-    #     left, right = self.rn.get_adjacent_lanes(v.current_lane_id)
-    #     best_gain, best_lid = LC_GAIN, None
-    #     for tgt in (left, right):
-    #         if tgt is None: continue
-    #         gain, safe = self._mobil(v, tgt, others, vdes)
-    #         if gain > best_gain and safe:
-    #             best_gain = gain; best_lid = tgt
-    #     if best_lid: self._do_lc(v, best_lid)
-    #
-    # def _mobil(self, v, tgt_lid, others, vdes):
-    #     a_cur = self._idm_lane(v, v.current_lane_id, others, vdes)
-    #     a_new = self._idm_lane(v, tgt_lid, others, vdes)
-    #     gain  = a_new - a_cur
-    #     fv = self._front_veh(v, tgt_lid, others)
-    #     if fv and self._fwd_gap(v, fv) < LC_GAP: return gain, False
-    #     bv = self._back_veh(v, tgt_lid, others)
-    #     if bv:
-    #         if self._fwd_gap(bv, v) < LC_GAP: return gain, False
-    #         if self._idm_to(bv, v, vdes) < -LC_SAFE: return gain, False
-    #     return gain, True
-
     def _do_lc(self, v, tgt_lid):
         cl = max(0.5, self.rn.get_lane_length(v.current_lane_id))
         tl = max(0.5, self.rn.get_lane_length(tgt_lid))
@@ -892,21 +863,6 @@ class TrafficSimEngine:
         v.current_lane_id = tgt_lid
         v.lc_timer = LC_DUR  # 2.5秒变道动画
         v.lc_cooldown = 3.0  # 变道后冷却3秒，允许连续变道
-
-    # def _idm_lane(self, v, lane_id, others, vdes):
-    #     fv = self._front_veh(v, lane_id, others)
-    #     if fv is None:
-    #         spd=v.position.speed; a=float(v.maxAccelerate)
-    #         return a*(1-(spd/max(vdes,0.5))**IDM_DELTA)
-    #     return self._idm_to(v, fv, vdes)
-    #
-    # def _idm_to(self, v, leader, vdes):
-    #     spd=v.position.speed; a=float(v.maxAccelerate)
-    #     b=max(abs(float(v.minAccelerate)),0.1)
-    #     gap=self._fwd_gap(v, leader); dv=spd-leader.position.speed
-    #     free=a*(1-(spd/max(vdes,0.5))**IDM_DELTA)
-    #     ss=IDM_S0+max(0,spd*IDM_T+spd*dv/(2*math.sqrt(max(a*b,0.01))))
-    #     return float(np.clip(free-a*(ss/max(gap,0.1))**2, float(v.minAccelerate), a))
 
     def _fwd_gap(self, v, leader):
         cy=math.cos(v.position.yaw); sy=math.sin(v.position.yaw)
