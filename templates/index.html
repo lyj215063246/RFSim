@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RFSim — 风险场交通仿真</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117;--panel:#161b27;--card:#1c2333;
+  --b1:#252d3e;--b2:#2e3a50;
+  --blue:#4a8fff;--green:#27e8a0;--orange:#ff9f43;--red:#ff5555;--purple:#a78bfa;
+  --txt:#c8d0e0;--txt2:#7a8599;--txt3:#3d4a60;
+  --r:8px;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);
+  font:13px/1.5 'Segoe UI',system-ui,sans-serif}
+
+/* ── 顶栏 ── */
+#top{height:46px;background:var(--panel);border-bottom:1px solid var(--b1);
+  display:flex;align-items:center;padding:0 16px;gap:14px;flex-shrink:0}
+#top h1{font-size:15px;font-weight:700;color:var(--blue);letter-spacing:.3px;white-space:nowrap}
+#top h1 em{color:var(--green);font-style:normal}
+.sep{width:1px;height:22px;background:var(--b1)}
+#sim-time{font:700 14px/1 'Consolas',monospace;color:var(--green);min-width:110px}
+#dot{width:9px;height:9px;border-radius:50%;background:var(--txt3);flex-shrink:0;transition:background .3s}
+#dot.ok{background:var(--green);box-shadow:0 0 8px #27e8a066}
+#dot.err{background:var(--red)}
+#status{font-size:12px;color:var(--txt2);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ── 布局 ── */
+#wrap{display:flex;height:calc(100vh - 46px)}
+
+/* ── 侧栏 ── */
+#side{width:258px;flex-shrink:0;background:var(--panel);border-right:1px solid var(--b1);
+  display:flex;flex-direction:column;overflow:hidden}
+#side-body{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+#side-body::-webkit-scrollbar{width:3px}
+#side-body::-webkit-scrollbar-thumb{background:var(--b2);border-radius:2px}
+
+.stitle{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;
+  color:var(--txt3);margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.stitle::after{content:'';flex:1;height:1px;background:var(--b1)}
+
+/* 上传 */
+.upbox{border:1.5px dashed var(--b2);border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:8px}
+.urow{display:flex;align-items:center;gap:8px}
+.urow label{font-size:11px;color:var(--txt2);width:64px;flex-shrink:0}
+.urow input[type=file]{flex:1;font-size:11px;color:var(--txt);background:var(--bg);
+  border:1px solid var(--b1);border-radius:4px;padding:4px 6px;min-width:0}
+.urow input[type=file]::file-selector-button{background:var(--b2);color:var(--txt);border:none;
+  padding:2px 8px;border-radius:3px;cursor:pointer;font-size:11px;margin-right:5px}
+.usep{font-size:10px;color:var(--txt2);text-align:center;opacity:0.6;padding:2px 0}
+.fok{color:var(--green);font-size:10px;margin-left:2px}
+
+/* 信号灯面板 */
+.tl-row{display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;
+  margin-bottom:4px;background:var(--card);border:1px solid var(--b1)}
+.tl-ring{width:28px;height:28px;flex-shrink:0;position:relative}
+.tl-ring canvas{display:block}
+.tl-info{flex:1;min-width:0}
+.tl-lane{font-size:10px;color:var(--txt3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-phase{font-size:11px;font-family:Consolas;letter-spacing:1px;margin-top:1px}
+.tl-timer{font:700 12px/1 Consolas;min-width:28px;text-align:right;flex-shrink:0}
+.tl-dirs{display:flex;gap:2px;margin-top:3px}
+.tl-dir{font-size:9px;padding:1px 4px;border-radius:3px;font-weight:600}
+.tl-dir.g{background:rgba(39,232,160,.18);color:#27e8a0}
+.tl-dir.r{background:rgba(255,85,85,.12);color:#ff555566}
+.tl-dir.y{background:rgba(255,179,71,.18);color:#ffb347}
+button{border:none;border-radius:var(--r);padding:7px 12px;font:600 12px/1 inherit;
+  cursor:pointer;transition:opacity .15s,transform .08s}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.35;cursor:default}
+.fw{width:100%}
+.bload{background:var(--blue);color:#fff}
+.bplay{background:var(--green);color:#0d1117;flex:1}
+.bpause{background:var(--orange);color:#0d1117;flex:1}
+.breset{background:var(--b2);color:var(--txt);flex:1}
+button:hover:not(:disabled){opacity:.85}
+.crow{display:flex;gap:6px}
+
+/* 滑块 */
+.srow{display:flex;align-items:center;gap:8px;margin-top:8px}
+.srow label{font-size:11px;color:var(--txt2);min-width:56px}
+.srow input[type=range]{flex:1;accent-color:var(--blue)}
+.srow span{font-size:11px;color:var(--blue);min-width:30px;text-align:right}
+
+/* 统计格 */
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.sc{background:var(--bg);border:1px solid var(--b1);border-radius:6px;padding:8px 10px;text-align:center}
+.sc .v{font:700 18px/1.3 'Consolas',monospace;color:var(--blue)}
+.sc .l{font-size:10px;color:var(--txt3);margin-top:2px}
+.sc.g .v{color:var(--green)}.sc.o .v{color:var(--orange)}.sc.p .v{color:var(--purple)}
+
+/* 车辆表 */
+.vlist{display:flex;flex-direction:column;gap:3px;max-height:185px;overflow-y:auto}
+.vlist::-webkit-scrollbar{width:3px}
+.vi{background:var(--bg);border:1px solid var(--b1);border-radius:5px;
+  padding:5px 8px;display:flex;align-items:center;gap:5px;font-size:11px}
+.vi .vid{color:var(--blue);font-weight:700;min-width:26px}
+.vi .vspd{color:var(--green);font-family:'Consolas',monospace;min-width:52px;text-align:right}
+.vi .vlc{color:var(--orange);font-size:10px}
+.vi.inactive{opacity:.35}
+
+/* 日志 */
+.logbox{background:var(--bg);border:1px solid var(--b1);border-radius:5px;padding:8px;
+  font:11px/1.6 'Consolas',monospace;color:var(--txt2);max-height:110px;overflow-y:auto}
+.logbox::-webkit-scrollbar{width:3px}
+.lok{color:var(--green)}.lerr{color:var(--red)}.linfo{color:var(--blue)}
+
+/* ── Canvas 区 ── */
+#carea{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative}
+#ctbar{background:var(--panel);border-bottom:1px solid var(--b1);
+  padding:6px 14px;display:flex;align-items:center;gap:10px;flex-shrink:0}
+.tb{background:var(--b2);color:var(--txt);padding:4px 10px;border-radius:4px;font-size:11px;cursor:pointer;border:none}
+.tb:hover{background:var(--b1)}
+.tb.on{background:var(--blue);color:#fff}
+#ctbar .hint{font-size:11px;color:var(--txt3);margin-left:4px}
+#tdisp{margin-left:auto;font:700 13px/1 'Consolas',monospace;color:var(--green)}
+canvas{display:block;flex:1;cursor:crosshair}
+
+/* tooltip */
+#tip{position:absolute;background:rgba(22,27,39,.96);border:1px solid var(--blue);
+  border-radius:7px;padding:9px 12px;font-size:11.5px;pointer-events:none;
+  display:none;z-index:50;line-height:1.8;min-width:155px}
+
+/* 比例尺 & 图例 */
+#legend{position:absolute;bottom:12px;right:12px;background:rgba(22,27,39,.92);
+  border:1px solid var(--b1);border-radius:7px;padding:9px 13px;font-size:10.5px;
+  display:flex;flex-direction:column;gap:4px}
+.lr{display:flex;align-items:center;gap:7px;color:var(--txt2)}
+.lc{width:22px;height:4px;border-radius:2px}
+</style>
+</head>
+<body>
+
+<div id="top">
+  <h1>RF<em>Sim</em> <span style="color:var(--txt3);font-weight:400;font-size:12px">风险场交通仿真</span></h1>
+  <div class="sep"></div>
+  <div id="dot"></div>
+  <span id="status">未初始化，请上传文件</span>
+  <div class="sep"></div>
+  <div id="sim-time">T = 0.000 s</div>
+</div>
+
+<div id="wrap">
+  <!-- 侧栏 -->
+  <div id="side">
+    <div id="side-body">
+
+      <!-- 上传 -->
+      <div>
+        <div class="stitle">📁 数据文件</div>
+        <div class="upbox">
+          <div class="urow">
+            <label>路网</label>
+            <input type="file" id="f-rn" accept=".xlsx">
+          </div>
+          <div class="urow">
+            <label>发车表</label>
+            <input type="file" id="f-vl" accept=".xlsx">
+          </div>
+          <div class="usep">— 可选文件 —</div>
+          <div class="urow">
+            <label>信号灯</label>
+            <input type="file" id="f-tl" accept=".xlsx">
+          </div>
+          <div class="urow">
+            <label>AttrParam</label>
+            <input type="file" id="f-attr" accept=".csv">
+          </div>
+          <div class="urow">
+            <label>Perception</label>
+            <input type="file" id="f-perc" accept=".csv">
+          </div>
+          <button class="fw bload" id="btn-load">🚀 加载并初始化</button>
+        </div>
+      </div>
+
+      <!-- 控制 -->
+      <div>
+        <div class="stitle">▶ 仿真控制</div>
+        <div class="crow">
+          <button class="bplay" id="btn-play" disabled>▶ 运行</button>
+          <button class="bpause" id="btn-pause" disabled>⏸ 暂停</button>
+          <button class="breset" id="btn-reset" disabled>↺ 重置</button>
+        </div>
+        <div class="srow">
+          <label>速度倍率</label>
+          <input type="range" id="sl-speed" min="1" max="20" value="5">
+          <span id="lbl-speed">5×</span>
+        </div>
+        <div class="srow">
+          <label>步/帧</label>
+          <input type="range" id="sl-steps" min="1" max="10" value="1">
+          <span id="lbl-steps">1</span>
+        </div>
+      </div>
+
+      <!-- 统计 -->
+      <div>
+        <div class="stitle">📊 仿真统计</div>
+        <div class="sgrid">
+          <div class="sc"><div class="v" id="s-time">0.0</div><div class="l">时间 (s)</div></div>
+          <div class="sc g"><div class="v" id="s-active">0</div><div class="l">活跃车辆</div></div>
+          <div class="sc o"><div class="v" id="s-arrived">0</div><div class="l">已到达</div></div>
+          <div class="sc p"><div class="v" id="s-fps">0</div><div class="l">渲染 FPS</div></div>
+        </div>
+      </div>
+
+      <!-- 信号灯状态 -->
+      <div id="tl-section" style="display:none">
+        <div class="stitle">🚦 信号灯状态</div>
+        <div id="tl-panel"></div>
+      </div>
+
+      <!-- 车辆列表 -->
+      <div>
+        <div class="stitle">🚗 活跃车辆</div>
+        <div class="vlist" id="vlist"><div style="color:var(--txt3);font-size:11px">暂无数据</div></div>
+      </div>
+
+      <!-- 日志 -->
+      <div>
+        <div class="stitle">📋 日志</div>
+        <div class="logbox" id="log"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 画布区 -->
+  <div id="carea">
+    <div id="ctbar">
+      <button class="tb on" id="tb-road" onclick="setView('road')">路网</button>
+      <button class="tb"    id="tb-both" onclick="setView('both')">路网+车辆信息</button>
+      <span class="hint">滚轮缩放 · 拖拽平移 · 悬停查看</span>
+      <div id="tdisp">T = 0.000 s</div>
+    </div>
+    <canvas id="cv"></canvas>
+    <div id="tip"></div>
+    <div id="legend">
+      <div style="font-size:10px;color:var(--txt3);font-weight:700;margin-bottom:2px">图例</div>
+      <div class="lr"><div class="lc" style="background:#353535"></div>普通路段</div>
+      <div class="lr"><div class="lc" style="background:#2a3a5a"></div>交叉口内部</div>
+      <div class="lr"><div class="lc" style="background:#4a8fff"></div>机动车</div>
+      <div class="lr"><div class="lc" style="background:#27e8a0"></div>非机动车</div>
+      <div class="lr"><div class="lc" style="background:#ff9f43"></div>变道中</div>
+      <div class="lr"><div class="lc" style="background:#a78bfa"></div>行人</div>
+      <div class="lr"><div class="lc" style="background:conic-gradient(#27e8a0 60%,#ff5555 60%)"></div>信号灯</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// 全局状态
+// ═══════════════════════════════════════════
+let net=null, state=null, running=false, timer=null;
+let viewMode='road', arrivedTotal=0;
+let fpsCount=0, fpsLast=performance.now(), fpsVal=0;
+
+const cv=document.getElementById('cv');
+const ctx=cv.getContext('2d');
+
+// 相机
+let camX=0,camY=0,camS=6;
+let drag=false,dragP={x:0,y:0},camP={x:0,y:0};
+
+// ═══════════════════════════════════════════
+// 工具
+// ═══════════════════════════════════════════
+function log(msg,cls=''){
+  const el=document.getElementById('log');
+  const d=document.createElement('div'); d.className=cls;
+  const t=new Date().toLocaleTimeString('zh-CN',{hour12:false});
+  d.textContent=`[${t}] ${msg}`;
+  el.appendChild(d); el.scrollTop=el.scrollHeight;
+  if(el.children.length>120) el.removeChild(el.firstChild);
+}
+function setDot(ok){
+  const d=document.getElementById('dot');
+  d.className=ok==='ok'?'ok':ok==='err'?'err':'';
+}
+function setStatus(msg){document.getElementById('status').textContent=msg}
+function w2s(wx,wy){return[wx*camS+camX, -wy*camS+camY]}
+function s2w(sx,sy){return[(sx-camX)/camS, -(sy-camY)/camS]}
+
+// ═══════════════════════════════════════════
+// 文件上传
+// ═══════════════════════════════════════════
+document.getElementById('btn-load').onclick=async()=>{
+  const rn=document.getElementById('f-rn').files[0];
+  const vl=document.getElementById('f-vl').files[0];
+  if(!rn||!vl){log('请先选择路网和发车表文件','lerr');return}
+  setDot(''); setStatus('正在加载...');
+  log('上传并初始化仿真...','linfo');
+  stopSim(); state=null; arrivedTotal=0;
+  const fd=new FormData();
+  fd.append('roadnet',rn);
+  fd.append('vehicles',vl);
+  // 可选：信号灯文件
+  const tlF=document.getElementById('f-tl').files[0];
+  if(tlF) fd.append('trafficlights',tlF);
+  // 可选：风险场参数CSV
+  const attrF=document.getElementById('f-attr').files[0];
+  const percF=document.getElementById('f-perc').files[0];
+  if(attrF) fd.append('attr_csv',attrF);
+  if(percF) fd.append('perc_csv',percF);
+  try{
+    const r=await fetch('/api/upload',{method:'POST',body:fd});
+    const d=await r.json();
+    if(!d.ok) throw new Error(d.error);
+    net=d.network; arrivedTotal=0;
+    initCam(net.bounds); drawAll();
+    const s=d.stats;
+    log(`✓ 成功 节点:${s.nodes} 路段:${s.edges} 车道:${s.lanes} 车辆:${s.vehicles}`,'lok');
+    if(s.trafficLights>0) log(`  信号灯: ${s.trafficLights}`,'linfo');
+    if(s.obstacles>0)     log(`  固定障碍物: ${s.obstacles}`,'linfo');
+    if(tlF)   log(`  信号灯文件: ${tlF.name}`,'linfo');
+    if(attrF) log(`  AttrParam CSV: ${attrF.name}`,'linfo');
+    if(percF) log(`  Perception CSV: ${percF.name}`,'linfo');
+    setDot('ok'); setStatus(`就绪 — ${s.vehicles} 辆车`);
+    ['btn-play','btn-reset'].forEach(id=>document.getElementById(id).disabled=false);
+  }catch(e){
+    log('加载失败: '+e.message,'lerr'); setDot('err'); setStatus('加载失败');
+  }
+};
+
+// ═══════════════════════════════════════════
+// 仿真控制
+// ═══════════════════════════════════════════
+document.getElementById('btn-play').onclick=startSim;
+document.getElementById('btn-pause').onclick=stopSim;
+document.getElementById('btn-reset').onclick=async()=>{
+  stopSim(); state=null; arrivedTotal=0;
+  updateStats(0,0,0);
+  document.getElementById('vlist').innerHTML='<div style="color:var(--txt3);font-size:11px">暂无数据</div>';
+  await fetch('/api/reset',{method:'POST'});
+  log('仿真已重置','linfo'); drawAll();
+};
+document.getElementById('sl-speed').oninput=function(){
+  document.getElementById('lbl-speed').textContent=this.value+'×';
+  if(running){stopSim();startSim();}
+};
+document.getElementById('sl-steps').oninput=function(){
+  document.getElementById('lbl-steps').textContent=this.value;
+};
+
+function startSim(){
+  if(running||!net) return;
+  running=true;
+  document.getElementById('btn-play').disabled=true;
+  document.getElementById('btn-pause').disabled=false;
+  log('仿真运行中...','linfo');
+  schedNext();
+}
+function stopSim(){
+  running=false; clearTimeout(timer);
+  document.getElementById('btn-play').disabled=!net;
+  document.getElementById('btn-pause').disabled=true;
+}
+function schedNext(){
+  if(!running) return;
+  const sp=parseInt(document.getElementById('sl-speed').value);
+  timer=setTimeout(doStep, Math.max(16,Math.round(100/sp)));
+}
+async function doStep(){
+  if(!running) return;
+  const n=parseInt(document.getElementById('sl-steps').value);
+  try{
+    const r=await fetch('/api/step',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({steps:n})});
+    const d=await r.json();
+    if(!d.ok) throw new Error(d.error);
+    state=d; updateUI(); drawAll(); schedNext();
+  }catch(e){
+    log('仿真错误: '+e.message,'lerr'); stopSim();
+  }
+}
+
+// ═══════════════════════════════════════════
+// UI 更新
+// ═══════════════════════════════════════════
+function updateUI(){
+  if(!state) return;
+  const t=(state.timeMs/1000).toFixed(1);
+  document.getElementById('tdisp').textContent=`T = ${t} s`;
+  document.getElementById('sim-time').textContent=`T = ${t} s`;
+  const vehs=state.vehicles||[];
+  const active=vehs.filter(v=>v.active&&!v.arrived);
+  arrivedTotal=Math.max(arrivedTotal, vehs.filter(v=>v.arrived).length);
+  updateStats(t, active.length, arrivedTotal);
+  updateVList(active);
+  updateTLPanel(state.trafficLights||[]);
+  // FPS
+  fpsCount++;
+  const now=performance.now();
+  if(now-fpsLast>1000){
+    fpsVal=Math.round(fpsCount*1000/(now-fpsLast));
+    fpsCount=0; fpsLast=now;
+    document.getElementById('s-fps').textContent=fpsVal;
+  }
+}
+
+// ═══════════════════════════════════════════
+// 信号灯面板更新
+// ═══════════════════════════════════════════
+function updateTLPanel(tls){
+  const sec=document.getElementById('tl-section');
+  const panel=document.getElementById('tl-panel');
+  if(!tls||!tls.length){sec.style.display='none';return;}
+  sec.style.display='';
+
+  // 按 EdgeID 分组，每条进口道只显示一行
+  const byEdge={};
+  for(const tl of tls){
+    if(!byEdge[tl.edgeId]) byEdge[tl.edgeId]=tl;
+  }
+
+  const colorCss={g:'#27e8a0',r:'#ff5555',y:'#ffb347'};
+  const colorLabel={g:'绿',r:'红',y:'黄'};
+  const dirLabel=['↩','←','↑','→'];
+
+  panel.innerHTML='';
+  for(const [edgeId, tl] of Object.entries(byEdge)){
+    const c2=tl.color[2]||'r';  // 直行颜色代表整体
+    const col=colorCss[c2]||'#888';
+    const prog=tl.phaseProgress!=null?tl.phaseProgress:0;
+
+    // 方向指示小块
+    const dirs=(tl.color||'rrrr').split('').map((c,i)=>
+      `<span class="tl-dir ${c}">${dirLabel[i]}</span>`
+    ).join('');
+
+    // 进度条（水平）
+    const barPct=Math.round(prog*100);
+    const barColor=colorCss[c2]||'#888';
+
+    const row=document.createElement('div');
+    row.className='tl-row';
+    row.innerHTML=
+      `<div style="width:8px;height:8px;border-radius:50%;background:${col};
+        box-shadow:0 0 6px ${col}88;flex-shrink:0"></div>`+
+      `<div class="tl-info">`+
+        `<div class="tl-lane">${edgeId}</div>`+
+        `<div class="tl-dirs">${dirs}</div>`+
+        `<div style="margin-top:4px;height:3px;border-radius:2px;background:rgba(255,255,255,0.08)">`+
+          `<div style="width:${barPct}%;height:100%;border-radius:2px;background:${barColor};
+            box-shadow:0 0 4px ${barColor}88;transition:width .1s linear"></div>`+
+        `</div>`+
+      `</div>`+
+      `<div class="tl-timer" style="color:${col}">${tl.toNextPhaseTime?.toFixed(0)||'?'}s</div>`;
+    panel.appendChild(row);
+  }
+}
+function updateStats(t,active,arrived){
+  document.getElementById('s-time').textContent=typeof t==='string'?t:t.toFixed(1);
+  document.getElementById('s-active').textContent=active;
+  document.getElementById('s-arrived').textContent=arrived;
+}
+function updateVList(vehs){
+  const el=document.getElementById('vlist');
+  if(!vehs||!vehs.length){el.innerHTML='<div style="color:var(--txt3);font-size:11px">暂无活跃车辆</div>';return}
+  el.innerHTML='';
+  for(const v of vehs.slice(0,25)){
+    const d=document.createElement('div');
+    d.className='vi'+(v.active?'':' inactive');
+    const tl=['机动','非机动','行人'][v.type]||'?';
+    d.innerHTML=`<span class="vid">#${v.id}</span><span style="color:var(--txt2)">${tl}</span>`+
+      `<span class="vspd">${v.speed.toFixed(1)}m/s</span>`+
+      (v.laneChanging?'<span class="vlc">↔变道</span>':'');
+    el.appendChild(d);
+  }
+}
+
+// ═══════════════════════════════════════════
+// 视图切换
+// ═══════════════════════════════════════════
+function setView(m){
+  viewMode=m;
+  document.getElementById('tb-road').className='tb'+(m==='road'?' on':'');
+  document.getElementById('tb-both').className='tb'+(m==='both'?' on':'');
+  drawAll();
+}
+
+// ═══════════════════════════════════════════
+// 相机
+// ═══════════════════════════════════════════
+function initCam(b){
+  resizeCv();
+  const W=cv.width,H=cv.height;
+  const nx=b.maxX-b.minX, ny=b.maxY-b.minY;
+  camS=Math.min(W/nx,H/ny)*0.82;
+  camX=W/2-((b.minX+b.maxX)/2)*camS;
+  camY=H/2+((b.minY+b.maxY)/2)*camS;
+}
+function resizeCv(){
+  const a=document.getElementById('carea');
+  const tb=a.querySelector('#ctbar');
+  cv.width=a.clientWidth;
+  cv.height=a.clientHeight-tb.clientHeight;
+}
+window.addEventListener('resize',()=>{resizeCv();if(net)initCam(net.bounds);drawAll();});
+
+// 鼠标
+cv.addEventListener('mousedown',e=>{
+  drag=true; dragP={x:e.clientX,y:e.clientY}; camP={x:camX,y:camY};
+  cv.style.cursor='grabbing';
+});
+cv.addEventListener('mousemove',e=>{
+  if(drag){
+    camX=camP.x+(e.clientX-dragP.x);
+    camY=camP.y+(e.clientY-dragP.y);
+    drawAll();
+  } else showTip(e);
+});
+cv.addEventListener('mouseup',()=>{drag=false;cv.style.cursor='crosshair'});
+cv.addEventListener('mouseleave',()=>{drag=false;document.getElementById('tip').style.display='none'});
+cv.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const rect=cv.getBoundingClientRect();
+  const mx=e.clientX-rect.left, my=e.clientY-rect.top;
+  const [wx,wy]=s2w(mx,my);
+  camS*=e.deltaY<0?1.12:1/1.12;
+  camS=Math.max(0.4,Math.min(300,camS));
+  camX=mx-wx*camS; camY=my+wy*camS;
+  drawAll();
+},{passive:false});
+
+// ═══════════════════════════════════════════
+// 绘制
+// ═══════════════════════════════════════════
+function drawAll(){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  ctx.fillStyle='#0d1117'; ctx.fillRect(0,0,cv.width,cv.height);
+  if(!net) return;
+  drawLanes();
+  if(net.obstacles&&net.obstacles.length) drawObstacles();
+  if(state){
+    drawTrafficLights();
+    drawVehicles();
+  }
+  drawScale();
+}
+
+function drawLanes(){
+  for(const lane of net.lanes){
+    const isJ=lane.edgeType===1;
+    const isNM=lane.userType===1;
+    const lp=lane.leftLine, rp=lane.rightLine;
+    // 填充路面
+    if(lp.length>1&&rp.length>1){
+      ctx.beginPath();
+      const [sx0,sy0]=w2s(lp[0].x,lp[0].y); ctx.moveTo(sx0,sy0);
+      for(let i=1;i<lp.length;i++){const[sx,sy]=w2s(lp[i].x,lp[i].y);ctx.lineTo(sx,sy)}
+      for(let i=rp.length-1;i>=0;i--){const[sx,sy]=w2s(rp[i].x,rp[i].y);ctx.lineTo(sx,sy)}
+      ctx.closePath();
+      ctx.fillStyle=isJ?'rgba(35,50,85,.75)':isNM?'rgba(28,48,40,.7)':'rgba(45,45,45,.88)';
+      ctx.fill();
+    }
+    // 边线
+    drawPolyline(lp, lane.leftLineTypes,  isJ);
+    drawPolyline(rp, lane.rightLineTypes, isJ);
+  }
+}
+
+function drawPolyline(pts, types, isJ){
+  if(!pts||pts.length<2) return;
+  const dash=types&&types.length&&types[0]===0;
+  ctx.beginPath();
+  ctx.strokeStyle=isJ?'rgba(70,100,170,.45)': dash?'rgba(110,110,110,.55)':'rgba(175,175,175,.85)';
+  ctx.lineWidth=dash?.55:.9;
+  ctx.setLineDash(dash?[Math.max(2,camS*.12),Math.max(2,camS*.12)]:[]);
+  const[x0,y0]=w2s(pts[0].x,pts[0].y); ctx.moveTo(x0,y0);
+  for(let i=1;i<pts.length;i++){const[x,y]=w2s(pts[i].x,pts[i].y);ctx.lineTo(x,y)}
+  ctx.stroke(); ctx.setLineDash([]);
+}
+
+function drawVehicles(){
+  if(!state) return;
+  const vehs=state.vehicles||[];
+  for(const v of vehs){
+    if(v.arrived) continue;
+    if(!v.active){
+      // 待出发：小圆点
+      const[sx,sy]=w2s(v.x,v.y);
+      ctx.beginPath(); ctx.arc(sx,sy,Math.max(2,camS*.15),0,Math.PI*2);
+      ctx.fillStyle='rgba(100,100,100,.45)'; ctx.fill();
+      continue;
+    }
+    let color='#4a8fff';
+    if(v.laneChanging) color='#ff9f43';
+    else if(v.type===1) color='#27e8a0';
+    else if(v.type===2) color='#a78bfa';
+    drawCar(v, color);
+  }
+}
+
+function drawCar(v, color){
+  const[sx,sy]=w2s(v.x,v.y);
+  const hw=v.length/2*camS, hd=v.width/2*camS;
+  ctx.save();
+  ctx.translate(sx,sy); ctx.rotate(-v.yaw);
+  // 车身
+  ctx.beginPath(); ctx.roundRect(-hw,-hd,hw*2,hd*2,Math.max(1,camS*.08));
+  ctx.fillStyle=color+'cc'; ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.7)'; ctx.lineWidth=.8; ctx.stroke();
+  // 车头指示
+  ctx.beginPath(); ctx.moveTo(hw*.2,0); ctx.lineTo(hw*.85,0);
+  ctx.strokeStyle='rgba(255,255,255,.9)'; ctx.lineWidth=1.2; ctx.stroke();
+  // ID（足够大时显示）
+  if(camS>6){
+    ctx.fillStyle='#fff'; ctx.font=`bold ${Math.max(7,camS*.7)}px Consolas`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(v.id,0,0);
+  }
+  ctx.restore();
+}
+
+function drawTrafficLights(){
+  if(!state||!state.trafficLights) return;
+  const tls=state.trafficLights;
+
+  // 按LaneID分组：同一条车道只画一个环
+  const drawn=new Set();
+  for(const tl of tls){
+    if(drawn.has(tl.laneId)) continue;
+    drawn.add(tl.laneId);
+
+    const lane=net.lanes.find(l=>l.id===tl.laneId);
+    if(!lane) continue;
+
+    const e=lane.end;
+    const[sx,sy]=w2s(e.x,e.y);
+
+    // 进度环大小随缩放变化，最小5px最大28px
+    const R=Math.max(5, Math.min(28, camS*1.2));
+    if(R<3) continue;
+
+    // 当前直行颜色（PhaseColors第2位）决定环色
+    const colorChar=tl.color[2]||'r';
+    const ringColor={g:'#27e8a0',r:'#ff5555',y:'#ffb347'}[colorChar]||'#888';
+    const glowColor= {g:'#27e8a066',r:'#ff555544',y:'#ffb34744'}[colorChar]||'#44444433';
+
+    // 背景圆（暗底）
+    ctx.beginPath(); ctx.arc(sx,sy,R,0,Math.PI*2);
+    ctx.fillStyle='rgba(13,17,23,0.82)'; ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=0.8; ctx.stroke();
+
+    // 进度弧：从顶部(-π/2)顺时针，进度=1-剩余时间/相位总时长
+    const prog=tl.phaseProgress!=null ? tl.phaseProgress : 0;
+    const startAngle=-Math.PI/2;
+    const endAngle=startAngle+prog*Math.PI*2;
+    const arcW=Math.max(1.5, R*0.28);
+
+    // 灰色底轨
+    ctx.beginPath(); ctx.arc(sx,sy,R-arcW/2,0,Math.PI*2);
+    ctx.strokeStyle='rgba(255,255,255,0.08)'; ctx.lineWidth=arcW; ctx.stroke();
+
+    // 彩色进度弧（发光效果）
+    ctx.beginPath(); ctx.arc(sx,sy,R-arcW/2,startAngle,endAngle);
+    ctx.strokeStyle=ringColor; ctx.lineWidth=arcW;
+    ctx.lineCap='round';
+    ctx.shadowColor=glowColor; ctx.shadowBlur=R*0.6;
+    ctx.stroke();
+    ctx.shadowBlur=0; ctx.lineCap='butt';
+
+    // 中心圆点（当前颜色）
+    const dotR=Math.max(2, R*0.30);
+    ctx.beginPath(); ctx.arc(sx,sy,dotR,0,Math.PI*2);
+    ctx.fillStyle=ringColor+'dd'; ctx.fill();
+
+    // 剩余秒数（环够大时显示）
+    if(R>=10&&tl.toNextPhaseTime!=null){
+      const secs=tl.toNextPhaseTime.toFixed(0);
+      const fs=Math.max(7, R*0.55);
+      ctx.fillStyle='rgba(255,255,255,0.90)';
+      ctx.font=`bold ${fs}px Consolas`;
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(secs,sx,sy+R+fs*0.75);
+    }
+  }
+}
+
+function drawObstacles(){
+  for(const o of net.obstacles){
+    const[sx,sy]=w2s(o.x,o.y);
+    const r=Math.max(3,o.radius*camS);
+    ctx.beginPath(); ctx.arc(sx,sy,r,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,60,60,.65)'; ctx.fill();
+    ctx.strokeStyle='#ff4444'; ctx.lineWidth=1.2; ctx.stroke();
+  }
+}
+
+function drawScale(){
+  const sm=20; const sp=sm*camS;
+  const x0=18, y0=cv.height-16;
+  ctx.strokeStyle='rgba(180,180,180,.65)'; ctx.lineWidth=1.5;
+  ctx.beginPath();
+  ctx.moveTo(x0,y0); ctx.lineTo(x0+sp,y0);
+  ctx.moveTo(x0,y0-4); ctx.lineTo(x0,y0+4);
+  ctx.moveTo(x0+sp,y0-4); ctx.lineTo(x0+sp,y0+4);
+  ctx.stroke();
+  ctx.fillStyle='rgba(180,180,180,.65)';
+  ctx.font='10px sans-serif'; ctx.textAlign='center';
+  ctx.fillText(`${sm}m`,x0+sp/2,y0-8);
+}
+
+// ═══════════════════════════════════════════
+// Tooltip
+// ═══════════════════════════════════════════
+function showTip(e){
+  if(!state) return;
+  const rect=cv.getBoundingClientRect();
+  const mx=e.clientX-rect.left, my=e.clientY-rect.top;
+  const[wx,wy]=s2w(mx,my);
+  const tip=document.getElementById('tip');
+
+  // ── 优先检测信号灯进度环 ──────────────────────────────
+  if(state.trafficLights){
+    const R=Math.max(5, Math.min(28, camS*1.2));
+    const hitR=(R+4)/camS;   // 世界坐标命中半径
+    const seen=new Set();
+    for(const tl of state.trafficLights){
+      if(seen.has(tl.laneId)) continue;
+      seen.add(tl.laneId);
+      const lane=net.lanes.find(l=>l.id===tl.laneId);
+      if(!lane) continue;
+      const e2=lane.end;
+      if(Math.hypot(e2.x-wx, e2.y-wy)<hitR){
+        tip.style.display='block';
+        tip.style.left=(mx+15)+'px'; tip.style.top=(my-10)+'px';
+
+        // 颜色名
+        const cname={g:'<span style="color:#27e8a0">绿灯</span>',
+                      r:'<span style="color:#ff5555">红灯</span>',
+                      y:'<span style="color:#ffb347">黄灯</span>'};
+        const dirs=['掉头','左转','直行','右转'];
+        // 当前相位各方向颜色
+        const phaseRow=tl.color.split('').map((c,i)=>
+          `<span style="opacity:${c==='r'?.4:1}">${dirs[i]||i}: ${cname[c]||c}</span>`
+        ).join('  ');
+
+        // 相位序列
+        let phaseSeq='';
+        if(tl.phaseColors&&tl.phaseDurations){
+          const cs=tl.phaseColors.split(','), ds=tl.phaseDurations.split(',');
+          phaseSeq='<div style="margin-top:5px;border-top:1px solid rgba(255,255,255,0.1);padding-top:5px">';
+          phaseSeq+='<div style="color:var(--txt3);font-size:10px;margin-bottom:3px">完整相位序列</div>';
+          cs.forEach((pc,i)=>{
+            const dur=ds[i]||'?';
+            const active=i===tl.currentPhaseIdx;
+            const c2=pc[2]||'r';
+            const bg=active?{g:'rgba(39,232,160,.18)',r:'rgba(255,85,85,.18)',y:'rgba(255,179,71,.18)'}[c2]:'transparent';
+            const border=active?`border-left:2px solid ${{g:'#27e8a0',r:'#ff5555',y:'#ffb347'}[c2]||'#888'};padding-left:4px`:'padding-left:6px';
+            phaseSeq+=`<div style="display:flex;justify-content:space-between;background:${bg};${border};margin-bottom:2px;border-radius:3px;padding:2px 4px">`;
+            phaseSeq+=`<span style="font-family:Consolas;font-size:11px;color:${{g:'#27e8a0',r:'#ff5555',y:'#ffb347'}[c2]||'#888'}">${pc}</span>`;
+            phaseSeq+=`<span style="color:var(--txt2);font-size:10px">${dur}s${active?' ◀':''}</span></div>`;
+          });
+          phaseSeq+='</div>';
+        }
+
+        tip.innerHTML=
+          `<b style="color:#ffb347">🚦 信号灯</b><br>`+
+          `车道: <span style="color:var(--txt2);font-size:10px">${tl.laneId}</span><br>`+
+          `当前相位: ${phaseRow}<br>`+
+          `距下次变灯: <span style="color:#ffb347;font-weight:bold">${tl.toNextPhaseTime?.toFixed(1)||'?'} s</span>`+
+          phaseSeq;
+        return;
+      }
+    }
+  }
+
+  // ── 其次检测车辆 ──────────────────────────────────────
+  let closest=null, minD=10/camS;
+  for(const v of (state.vehicles||[])){
+    if(!v.active) continue;
+    const d=Math.hypot(v.x-wx,v.y-wy);
+    if(d<minD){minD=d;closest=v}
+  }
+  if(closest){
+    tip.style.display='block';
+    tip.style.left=(mx+15)+'px'; tip.style.top=(my-10)+'px';
+    const tl=['机动车','非机动车','行人'][closest.type]||'未知';
+    const lc=closest.laneChanging?'<span style="color:#ff9f43"> ↔变道中</span>':'';
+    tip.innerHTML=`<b style="color:#4a8fff">车辆 #${closest.id}</b>${lc}<br>`+
+      `类型: ${tl}<br>`+
+      `速度: <span style="color:#27e8a0">${closest.speed.toFixed(2)} m/s</span><br>`+
+      `位置: (${closest.x.toFixed(1)}, ${closest.y.toFixed(1)})<br>`+
+      `航向: ${(closest.yaw*180/Math.PI).toFixed(1)}°<br>`+
+      `进度: ${(closest.progress*100).toFixed(1)}%<br>`+
+      `车道: <span style="color:var(--txt2);font-size:10px">${closest.laneId||'-'}</span>`;
+  } else tip.style.display='none';
+}
+
+// ═══════════════════════════════════════════
+// 初始化
+// ═══════════════════════════════════════════
+resizeCv(); drawAll();
+</script>
+</body>
+</html>
